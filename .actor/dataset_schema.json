@@ -1,0 +1,139 @@
+{
+  "actorSpecification": 1,
+  "fields": {
+    "keyword": {
+      "title": "Keyword",
+      "type": "string",
+      "description": "Search keyword used for this item"
+    },
+    "product_id": {
+      "title": "Product ID",
+      "type": "string",
+      "description": "Primary Jiomart product identifier"
+    },
+    "product_title": {
+      "title": "Product Title",
+      "type": "string",
+      "description": "Product title"
+    },
+    "brand": {
+      "title": "Brand",
+      "type": "string",
+      "description": "Brand name"
+    },
+    "selling_price": {
+      "title": "Selling Price",
+      "type": "number",
+      "description": "Average selling price"
+    },
+    "mrp": {
+      "title": "MRP",
+      "type": "number",
+      "description": "Maximum retail price"
+    },
+    "discount_pct": {
+      "title": "Discount %",
+      "type": "number",
+      "description": "Discount percentage"
+    },
+    "seller_name": {
+      "title": "Seller Name",
+      "type": "string",
+      "description": "Primary seller name"
+    },
+    "category_path": {
+      "title": "Category Path",
+      "type": "string",
+      "description": "Category hierarchy path"
+    },
+    "vertical_code": {
+      "title": "Vertical Code",
+      "type": "string",
+      "description": "Vertical/business line code"
+    },
+    "product_url": {
+      "title": "Product URL",
+      "type": "string",
+      "description": "Product URL on Jiomart"
+    },
+    "image_url": {
+      "title": "Image URL",
+      "type": "string",
+      "description": "Primary product image URL"
+    }
+  },
+  "views": {
+    "overview": {
+      "title": "Overview",
+      "transformation": {
+        "fields": [
+          "keyword",
+          "product_id",
+          "product_title",
+          "brand",
+          "selling_price",
+          "mrp",
+          "discount_pct",
+          "seller_name",
+          "category_path",
+          "vertical_code",
+          "product_url",
+          "image_url"
+        ]
+      },
+      "display": {
+        "component": "table",
+        "properties": {
+          "keyword": {
+            "label": "Keyword",
+            "format": "text"
+          },
+          "product_id": {
+            "label": "Product ID",
+            "format": "text"
+          },
+          "product_title": {
+            "label": "Title",
+            "format": "text"
+          },
+          "brand": {
+            "label": "Brand",
+            "format": "text"
+          },
+          "selling_price": {
+            "label": "Selling Price",
+            "format": "number"
+          },
+          "mrp": {
+            "label": "MRP",
+            "format": "number"
+          },
+          "discount_pct": {
+            "label": "Discount %",
+            "format": "number"
+          },
+          "seller_name": {
+            "label": "Seller",
+            "format": "text"
+          },
+          "category_path": {
+            "label": "Category",
+            "format": "text"
+          },
+          "vertical_code": {
+            "label": "Vertical",
+            "format": "text"
+          },
+          "product_url": {
+            "label": "Product URL",
+            "format": "link"
+          },
+          "image_url": {
+            "label": "Image",
+            "format": "image"
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,51 @@
+{
+  "title": "Jiomart Product Search Scraper",
+  "description": "Extract Jiomart product search results by keyword or by URL types like search, category, and tag pages.",
+  "type": "object",
+  "schemaVersion": 1,
+  "properties": {
+    "startUrl": {
+      "title": "Search URL",
+      "type": "string",
+      "description": "Optional Jiomart URL (search/category/tag). If provided, keyword can be derived from the URL.",
+      "editor": "textfield",
+      "prefill": "https://www.jiomart.com/search?q=mobile"
+    },
+    "keyword": {
+      "title": "Search keyword",
+      "type": "string",
+      "description": "Keyword to search on Jiomart. Optional when startUrl is provided.",
+      "editor": "textfield",
+      "prefill": "mobile"
+    },
+    "results_wanted": {
+      "title": "Maximum number of products",
+      "type": "integer",
+      "description": "Maximum number of products to save.",
+      "minimum": 1,
+      "default": 20,
+      "prefill": 20,
+      "editor": "number"
+    },
+    "max_pages": {
+      "title": "Maximum number of pages",
+      "type": "integer",
+      "description": "Safety cap for pagination depth.",
+      "minimum": 1,
+      "default": 10,
+      "prefill": 10,
+      "editor": "number"
+    },
+    "proxyConfiguration": {
+      "title": "Proxy configuration",
+      "type": "object",
+      "description": "Use Apify Proxy for better reliability.",
+      "editor": "proxy",
+      "default": {
+        "useApifyProxy": false
+      }
+    }
+  },
+  "required": [],
+  "additionalProperties": false
+}
