@@ -18,6 +18,13 @@
       "editor": "textfield",
       "prefill": "mobile"
     },
+    "pincode": {
+      "title": "Delivery pincode",
+      "type": "string",
+      "description": "Six-digit Indian pincode used by Jiomart to resolve product availability and pricing.",
+      "editor": "textfield",
+      "prefill": "400001"
+    },
     "results_wanted": {
       "title": "Maximum number of products",
       "type": "integer",

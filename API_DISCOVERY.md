@@ -1,68 +1,78 @@
 # API Discovery
 
 ## Target
-- Website: https://www.jiomart.com/search?q=mobile
-- Goal: Replace HTML parsing with direct JSON API extraction.
+- Website: `https://www.jiomart.com/search?q=mobile`
+- Goal: Extract Jiomart search results from the current production API without relying on brittle HTML scraping.
 
 ## Existing Actor Audit
-- Existing actor extracted remote job fields (`title`, `company`, `location`, `date_posted`, `description_html`, `description_text`, `url`).
-- Existing implementation was for Remote.co, not Jiomart, and relied on HTML parsing.
+- The actor was already keyword-driven and URL-driven, but it depended on `POST https://www.jiomart.com/trex/search`.
+- As of May 5, 2026, that endpoint returns `404`, which caused successful runs with `0` saved items.
 
-## Candidate APIs
-
-### Candidate A (Selected)
-- Endpoint: `https://www.jiomart.com/trex/search`
-- Method: `POST`
-- Auth: No auth token required
-- Required body fields: `query`, `visitorId`
-- Optional pagination fields: `pageToken`, `pageSize`
-- Required headers for stable access:
-  - `User-Agent` (real browser-like)
+## Selected API
+- Primary endpoint: `GET https://www.jiomart.com/service/application/catalog/v1.0/products`
+- Fallback endpoint: `GET https://www.jiomart.com/ext/vertex/application/api/v1.0/products`
+- Search params:
+  - `q`
+  - `page_no`
+  - `page_size`
+- Required headers:
   - `Accept: application/json,text/plain,*/*`
-  - `Content-Type: application/json`
   - `Origin: https://www.jiomart.com`
   - `Referer: https://www.jiomart.com/search?q=<keyword>`
-- Pagination behavior:
-  - Response includes `nextPageToken`
-  - Send `pageToken` in next request to fetch following page
-- Verified response fields include:
-  - `results[].id`
-  - `results[].product.title`
-  - `results[].product.categories[]`
-  - `results[].product.variants[].id`
-  - `results[].product.variants[].title`
-  - `results[].product.variants[].uri`
-  - `results[].product.variants[].brands[]`
-  - `results[].product.variants[].images[]`
-  - `results[].product.variants[].attributes.*`
-  - top-level `totalSize`, `attributionToken`, `nextPageToken`
-- Field count: 30+ useful fields after flattening/mapping.
+  - `User-Agent: <browser-like>`
+  - `x-location-detail: {"pincode":"<6-digit-pincode>","country":"IN"}`
+- Auth:
+  - No `Authorization` header is required for these web-origin endpoints.
+- Pagination:
+  - Response includes `page.has_next` and `page.next_id`
+  - `page_no` is the reliable control for advancing pages in direct calls
+- Verified response shape:
+  - `items[]`
+  - `page.has_next`
+  - `page.next_id`
+  - `filters[]`
+  - `meta`
 
-Scoring:
-- Returns JSON directly: +30
-- Has >15 unique fields: +25
-- No auth required: +20
-- Has pagination support: +15
-- Extends old fields: +10
-- Total: 100/100
+## Why This API Wins
+- It is the current live Jiomart search contract.
+- It returns rich product records directly in JSON.
+- It works with plain HTTP requests once the location header is supplied.
+- It exposes more useful fields than the old `trex` payload now available to this actor.
 
-### Candidate B (Rejected)
-- Endpoint: `https://www.jiomart.com/lcat/rest/v1/vertex/search-products`
-- Method: GET/POST
-- Result: GET returned `403 Access Denied`; POST returned `502 Server Error` in direct calls.
-- Reason rejected: not reliably callable via plain HTTP in this environment.
+## Response Fields Observed
+- `items[].uid`
+- `items[].name`
+- `items[].slug`
+- `items[].brand.name`
+- `items[].medias[].url`
+- `items[].price.effective`
+- `items[].price.marked`
+- `items[].attributes`
+- `items[].hierarchy`
+- `items[].categories`
+- `items[].sizes`
+- `items[].store_ids`
+- `items[].tags`
+- `items[].country_of_origin`
 
-### Candidate C (Rejected)
-- Source: HTML parsing and JSON-LD from search pages.
-- Reason rejected: less reliable and lower data richness than trex JSON results.
+## Rejected Candidates
 
-## Why Candidate A Wins
-- Stable direct JSON responses with rich product/variant payload.
-- Supports pagination tokens for large result sets.
-- Works without browser rendering.
-- Enables null-free mapped output by selecting only non-empty values.
+### Candidate A
+- Endpoint: `POST https://www.jiomart.com/trex/search`
+- Result: `404`
+- Reason rejected: endpoint is no longer live.
 
-## Implementation Notes
-- Use API-first flow via direct HTTP calls.
-- Keep optional Playwright fallback out of default path.
-- Remove null/undefined/empty-string fields from each dataset item before push.
+### Candidate B
+- Endpoint: `GET https://api.jiomartjcp.com/service/application/catalog/v1.0/products`
+- Result: `404`
+- Reason rejected: the public site now fronts the catalog API through the web origin instead of the bare API host.
+
+### Candidate C
+- Source: raw HTML / SSR page content
+- Result: insufficient product records in server-rendered markup
+- Reason rejected: lower reliability and lower field coverage than the live JSON API.
+
+## Auto-Healing Notes
+- The actor now retries across two working endpoint candidates.
+- It normalizes the pincode and retries with the QA-safe fallback pincode `400001` if Jiomart rejects the requested one.
+- It logs endpoint and schema drift clearly instead of silently finishing with an empty dataset.

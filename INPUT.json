@@ -1,6 +1,7 @@
 {
   "keyword": "mobile",
   "startUrl": "https://www.jiomart.com/search?q=mobile",
+  "pincode": "400001",
   "results_wanted": 20,
   "max_pages": 10
 }
