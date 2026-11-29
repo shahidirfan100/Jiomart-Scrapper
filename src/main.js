@@ -268,7 +268,6 @@ try {
 
         let parsed;
         let responseStatus;
-        let selectedEndpoint;
         let pageResolvedPincode;
 
         for (const candidatePincode of pincodeCandidates) {
@@ -320,7 +319,6 @@ try {
                 }
 
                 parsed = payload;
-                selectedEndpoint = endpoint;
                 pageResolvedPincode = candidatePincode;
                 break;
             }
@@ -377,9 +375,7 @@ try {
         await Actor.pushData(mappedItems);
         savedCount += mappedItems.length;
 
-        log.info(
-            `Page ${currentPage} processed via ${selectedEndpoint}: ${mappedItems.length} items saved, total ${savedCount}/${resultsWanted}.`,
-        );
+        log.info(`Page ${currentPage}: ${mappedItems.length} items saved, total ${savedCount}/${resultsWanted}.`);
 
         const nextPage = Number(parsed?.page?.next_id || currentPage + 1);
         const hasNextPage = Boolean(parsed?.page?.has_next);
