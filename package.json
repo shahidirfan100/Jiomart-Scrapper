@@ -4,15 +4,15 @@
   "description": "Production-ready Jiomart product search scraper with API-based extraction.",
   "type": "module",
   "dependencies": {
-    "apify": "^3.7.2",
-    "got-scraping": "^4.2.1"
+    "apify": "^3.8.0",
+    "impit": "^0.14.9"
   },
   "devDependencies": {
-    "@apify/eslint-config": "^2.0.0",
-    "eslint": "^9.29.0",
-    "eslint-config-prettier": "^10.1.5",
-    "prettier": "^3.5.3",
-    "vitest": "^4.1.0"
+    "@apify/eslint-config": "^2.0.6",
+    "eslint": "^9.39.5",
+    "eslint-config-prettier": "^10.1.9",
+    "prettier": "^3.10.1",
+    "vitest": "^5.1.2"
   },
   "scripts": {
     "start": "node src/main.js",

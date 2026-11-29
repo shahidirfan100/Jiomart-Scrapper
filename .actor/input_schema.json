@@ -7,23 +7,23 @@
     "startUrl": {
       "title": "Search URL",
       "type": "string",
-      "description": "Optional Jiomart URL (search/category/tag). If provided, keyword can be derived from the URL.",
+      "description": "Jiomart search, category, or tag URL. Used when no keyword is supplied.",
       "editor": "textfield",
+      "default": "https://www.jiomart.com/search?q=mobile",
       "prefill": "https://www.jiomart.com/search?q=mobile"
     },
     "keyword": {
       "title": "Search keyword",
       "type": "string",
-      "description": "Keyword to search on Jiomart. Optional when startUrl is provided.",
-      "editor": "textfield",
-      "prefill": "mobile"
+      "description": "Keyword to search on Jiomart. Takes precedence over startUrl when supplied.",
+      "editor": "textfield"
     },
     "pincode": {
       "title": "Delivery pincode",
       "type": "string",
       "description": "Six-digit Indian pincode used by Jiomart to resolve product availability and pricing.",
       "editor": "textfield",
-      "prefill": "400001"
+      "default": "400001"
     },
     "results_wanted": {
       "title": "Maximum number of products",
@@ -31,7 +31,6 @@
       "description": "Maximum number of products to save.",
       "minimum": 1,
       "default": 20,
-      "prefill": 20,
       "editor": "number"
     },
     "max_pages": {
@@ -40,16 +39,17 @@
       "description": "Safety cap for pagination depth.",
       "minimum": 1,
       "default": 10,
-      "prefill": 10,
       "editor": "number"
     },
     "proxyConfiguration": {
       "title": "Proxy configuration",
       "type": "object",
-      "description": "Use Apify Proxy for better reliability.",
+      "description": "JioMart answers Akamai 'Access Denied' (HTTP 403) to datacenter IPs and to non-Indian IPs. The default is Apify Residential proxy in India, which is the configuration verified to work.",
       "editor": "proxy",
       "default": {
-        "useApifyProxy": false
+        "useApifyProxy": true,
+        "apifyProxyGroups": ["RESIDENTIAL"],
+        "apifyProxyCountry": "IN"
       }
     }
   },

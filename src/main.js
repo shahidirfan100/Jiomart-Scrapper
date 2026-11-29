@@ -1,16 +1,20 @@
 import { Actor, log } from 'apify';
-import { gotScraping } from 'got-scraping';
+import { Impit } from 'impit';
 
 const PRIMARY_SEARCH_ENDPOINT = 'https://www.jiomart.com/service/application/catalog/v1.0/products';
 const FALLBACK_SEARCH_ENDPOINT = 'https://www.jiomart.com/ext/vertex/application/api/v1.0/products';
 const SEARCH_ENDPOINTS = [PRIMARY_SEARCH_ENDPOINT, FALLBACK_SEARCH_ENDPOINT];
 const DEFAULT_PINCODE = '400001';
 const PAGE_SIZE = 30;
-const USER_AGENTS = [
-    'Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:147.0) Gecko/20100101 Firefox/147.0',
-    'Mozilla/5.0 (Macintosh; Intel Mac OS X 15.7; rv:147.0) Gecko/20100101 Firefox/147.0',
-    'Mozilla/5.0 (X11; Linux x86_64; rv:147.0) Gecko/20100101 Firefox/147.0',
-];
+// JioMart answers Akamai "Access Denied" (403) to datacenter IPs and to non-Indian residential IPs on this account.
+// Mirrors the schema default: Apify Residential, country IN.
+const DEFAULT_PROXY_CONFIG = {
+    useApifyProxy: true,
+    apifyProxyGroups: ['RESIDENTIAL'],
+    apifyProxyCountry: 'IN',
+};
+const RETRYABLE_STATUS_CODES = new Set([429, 500, 502, 503, 504]);
+const sleep = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
 
 const cleanObject = (value) => {
     if (Array.isArray(value)) {
@@ -73,7 +77,6 @@ const parseKeywordFromStartUrl = (startUrl) => {
 };
 
 const normalizePincode = (value) => String(value || '').replace(/\D+/g, '').slice(0, 6);
-const getRandomUserAgent = () => USER_AGENTS[Math.floor(Math.random() * USER_AGENTS.length)];
 
 const buildLocationHeader = (pincode) => JSON.stringify({
     pincode,
@@ -167,32 +170,51 @@ const mapResult = ({ item, keyword, requestedPincode, resolvedPincode, pageNo })
     return cleanObject(record);
 };
 
+// Only endpoint-required headers; impit supplies a coherent browser profile (UA, sec-ch-ua, accept-*).
 const buildHeaders = ({ keyword, pincode }) => ({
-    Accept: 'application/json,text/plain,*/*',
-    'Accept-Language': 'en-US,en;q=0.9',
+    Accept: 'application/json',
     Origin: 'https://www.jiomart.com',
     Referer: `https://www.jiomart.com/search?q=${encodeURIComponent(keyword)}`,
-    'User-Agent': getRandomUserAgent(),
     'x-location-detail': buildLocationHeader(pincode),
 });
 
-const requestSearchPage = async ({ endpoint, keyword, pageNo, pincode, proxyUrl }) => {
-    return gotScraping.get(endpoint, {
-        searchParams: {
-            q: keyword,
-            page_no: pageNo,
-            page_size: PAGE_SIZE,
-        },
+const requestSearchPage = async (client, { endpoint, keyword, pageNo, pincode }) => {
+    const url = new URL(endpoint);
+    url.searchParams.set('q', keyword);
+    url.searchParams.set('page_no', String(pageNo));
+    url.searchParams.set('page_size', String(PAGE_SIZE));
+
+    const response = await client.fetch(url, {
         headers: buildHeaders({ keyword, pincode }),
-        proxyUrl,
-        throwHttpErrors: false,
-        timeout: { request: 30000 },
+        timeout: 30000,
     });
+
+    return {
+        statusCode: response.status,
+        headers: response.headers,
+        body: await response.text(),
+    };
+};
+
+// One bounded retry for transient statuses only; 4xx contract errors are never retried.
+const requestSearchPageWithRetry = async (client, args) => {
+    let response = await requestSearchPage(client, args);
+    if (!RETRYABLE_STATUS_CODES.has(response.statusCode)) return response;
+
+    const retryAfter = Number(response.headers?.get?.('retry-after'));
+    const waitMs = Number.isFinite(retryAfter) && retryAfter > 0 ? Math.min(retryAfter * 1000, 10000) : 2000;
+    log.warning(`HTTP ${response.statusCode} on page ${args.pageNo}; retrying in ${waitMs} ms.`);
+    await sleep(waitMs);
+
+    response = await requestSearchPage(client, args);
+    return response;
 };
 
 const extractItems = (payload) => payload?.items || payload?.products || payload?.results || [];
 
 await Actor.init();
+
+let runFailed = false;
 
 try {
     const input = (await Actor.getInput()) || {};
@@ -218,19 +240,31 @@ try {
     const resultsWanted = Math.max(1, Number(resultsWantedInput) || 20);
     const maxPages = Math.max(1, Number(maxPagesInput) || 10);
 
-    const proxyConfiguration = proxyConfig
-        ? await Actor.createProxyConfiguration(proxyConfig)
-        : undefined;
+    let proxyConfiguration;
+    try {
+        proxyConfiguration = await Actor.createProxyConfiguration(
+            proxyConfig && Object.keys(proxyConfig).length ? proxyConfig : DEFAULT_PROXY_CONFIG,
+        );
+    } catch (error) {
+        log.warning(`Apify Proxy is unavailable, running without a proxy: ${error.message}`);
+    }
+
+    // One client and one proxy session for the whole run, so TLS/profile and IP stay consistent across pages.
+    const proxyUrl = proxyConfiguration ? await proxyConfiguration.newUrl() : undefined;
+    const client = new Impit({
+        browser: 'chrome',
+        ...(proxyUrl ? { proxyUrl } : {}),
+    });
 
     let savedCount = 0;
     let currentPage = 1;
     let resolvedPincode = requestedPincode;
     let usingFallbackPincode = false;
+    let blockedReason;
     const seenProductIds = new Set();
 
     while (savedCount < resultsWanted && currentPage <= maxPages) {
         const remaining = resultsWanted - savedCount;
-        const proxyUrl = proxyConfiguration ? await proxyConfiguration.newUrl() : undefined;
 
         let parsed;
         let responseStatus;
@@ -238,19 +272,15 @@ try {
         let pageResolvedPincode;
 
         for (const candidatePincode of pincodeCandidates) {
-            let candidateParsed;
-            let candidateStatus;
-
             for (const endpoint of SEARCH_ENDPOINTS) {
-                const response = await requestSearchPage({
+                const response = await requestSearchPageWithRetry(client, {
                     endpoint,
                     keyword,
                     pageNo: currentPage,
                     pincode: candidatePincode,
-                    proxyUrl,
                 });
 
-                candidateStatus = response.statusCode;
+                responseStatus = response.statusCode;
 
                 if (response.statusCode === 404) {
                     log.warning(`Endpoint returned 404 on page ${currentPage}: ${endpoint}`);
@@ -258,43 +288,53 @@ try {
                 }
 
                 if (response.statusCode !== 200) {
-                    const invalidPincode = response.body?.includes('invalid pincode');
-                    if (invalidPincode) {
+                    const body = String(response.body || '');
+                    if (body.includes('invalid pincode')) {
                         log.warning(`Endpoint rejected pincode ${candidatePincode} on page ${currentPage}: ${endpoint}`);
                         break;
+                    }
+
+                    if (response.statusCode === 403 && /Access Denied/i.test(body)) {
+                        blockedReason = 'JioMart returned Akamai "Access Denied" (HTTP 403). JioMart blocks datacenter IPs and non-Indian IPs, so the request needs an Indian residential proxy. Keep the default proxyConfiguration (Apify RESIDENTIAL, country IN) or supply your own Indian residential proxy.';
+                        log.warning(`Access denied on page ${currentPage}: ${endpoint} (egress IP rejected by Akamai)`);
+                        continue;
                     }
 
                     log.warning(`Endpoint returned ${response.statusCode} on page ${currentPage}: ${endpoint}`);
                     continue;
                 }
 
+                let payload;
                 try {
-                    candidateParsed = JSON.parse(response.body);
+                    payload = JSON.parse(response.body);
                 } catch {
                     log.warning(`Invalid JSON response on page ${currentPage}: ${endpoint}`);
                     continue;
                 }
 
-                const items = extractItems(candidateParsed);
+                const items = extractItems(payload);
                 if (!Array.isArray(items)) {
-                    const keys = Object.keys(candidateParsed || {});
+                    const keys = Object.keys(payload || {});
                     log.warning(`Unexpected response shape on page ${currentPage}: ${endpoint}. Keys: ${keys.join(', ')}`);
                     continue;
                 }
 
-                parsed = candidateParsed;
-                responseStatus = response.statusCode;
+                parsed = payload;
                 selectedEndpoint = endpoint;
                 pageResolvedPincode = candidatePincode;
                 break;
             }
 
             if (parsed) break;
-
-            if (candidateStatus === 200 && candidateParsed) break;
         }
 
         if (!parsed) {
+            if (blockedReason) throw new Error(blockedReason);
+
+            if (savedCount === 0) {
+                throw new Error(`JioMart returned no usable response (page ${currentPage}, last status ${responseStatus ?? 'n/a'}). Check the request contract in API_DISCOVERY.md.`);
+            }
+
             log.warning(`No usable response on page ${currentPage}. Last status: ${responseStatus ?? 'n/a'}`);
             break;
         }
@@ -352,6 +392,10 @@ try {
     }
 
     log.info(`Finished. Total saved items: ${savedCount}. Resolved pincode: ${resolvedPincode}.`);
+} catch (error) {
+    runFailed = true;
+    log.error(`Run failed: ${error.message}`);
+    throw error;
 } finally {
-    await Actor.exit();
+    await Actor.exit({ exitCode: runFailed ? 1 : 0 });
 }

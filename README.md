@@ -68,12 +68,12 @@ If both `keyword` and `startUrl` are provided, the explicit `keyword` is used. W
 
 | Parameter | Type | Required | Default | Description |
 |-----------|------|----------|---------|-------------|
-| `keyword` | String | No | `"mobile"` | JioMart search keyword. Optional when `startUrl` contains a usable search or category term. |
-| `startUrl` | String | No | `"https://www.jiomart.com/search?q=mobile"` | Public JioMart search, category, or tag URL. |
+| `keyword` | String | No | - | JioMart search keyword. Takes precedence over `startUrl` when supplied. |
+| `startUrl` | String | No | `"https://www.jiomart.com/search?q=mobile"` | Public JioMart search, category, or tag URL. Used when no keyword is supplied. |
 | `pincode` | String | No | `"400001"` | Six-digit Indian delivery pincode used for location-aware pricing and availability. |
 | `results_wanted` | Integer | No | `20` | Maximum number of products to save. Minimum: `1`. |
 | `max_pages` | Integer | No | `10` | Maximum pagination depth. Minimum: `1`. |
-| `proxyConfiguration` | Object | No | `{ "useApifyProxy": false }` | Optional Apify Proxy settings for larger or repeated runs. |
+| `proxyConfiguration` | Object | No | Apify Residential proxy, country `IN` | JioMart answers Akamai "Access Denied" (HTTP 403) to datacenter IPs and to non-Indian IPs, so the default routes through an Indian residential proxy. |
 
 ## Output Data
 
@@ -118,7 +118,8 @@ Collect a larger electronics category dataset with an explicit proxy configurati
   "max_pages": 20,
   "proxyConfiguration": {
     "useApifyProxy": true,
-    "apifyProxyGroups": ["RESIDENTIAL"]
+    "apifyProxyGroups": ["RESIDENTIAL"],
+    "apifyProxyCountry": "IN"
   }
 }
 ```
@@ -163,7 +164,7 @@ One dataset item can look like this:
 - Use focused keywords such as `wireless earbuds`, `washing machine`, or `face wash` for cleaner datasets.
 - Use a valid six-digit Indian pincode because JioMart may vary price and availability by delivery location.
 - Increase `max_pages` when requesting several hundred products.
-- Use Apify Proxy for larger or repeated runs when the target site is less consistent from your network.
+- Keep the default `proxyConfiguration` (Indian residential). JioMart answers Akamai "Access Denied" (HTTP 403) for datacenter and non-Indian IPs on every URL, including the search page.
 - Check `requested_pincode` and `resolved_pincode` when location-specific results matter. If JioMart rejects the requested pincode, the Actor may use the default fallback `400001`.
 - Treat missing values as source-data limitations. Not every listing publishes seller, rating, size, or stock information.
 - Schedule repeat runs to compare price, discount, assortment, and availability changes over time.
@@ -195,8 +196,10 @@ Yes. Provide a `keyword` such as `mobile`, `laptop`, or `grocery` and the Actor 
 
 Yes. Provide a public search, category, or tag URL in `startUrl`. The Actor derives a usable keyword when the URL does not include a search query.
 
-### Why does the Actor need a pincode?
+### Why does the Actor fail with "Access Denied" (HTTP 403)?
+JioMart blocks datacenter IPs and non-Indian IPs, so such an IP gets Akamai's "Access Denied" page on every URL. The default `proxyConfiguration` uses an Indian Apify Residential proxy, which works; keep it, or point the Actor at your own Indian residential proxy.
 
+### Why does the Actor need a pincode?
 JioMart uses delivery location to determine product pricing and availability. The `pincode` input helps associate returned fields with a selected Indian delivery area.
 
 ### Why is `resolved_pincode` different from `requested_pincode`?
